@@ -2,7 +2,8 @@
 import { ref, computed, watch, defineAsyncComponent, onMounted, onUnmounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useMoviePlusStore } from './stores/movieplus.js'
-import { fetchTrending, searchCatalog } from './services/movies.js'
+// Pas d'import TMDB — catalogue depuis les sites embed
+import { searchSites } from './services/movies.js'
 
 // Lazy loading des vues secondaires et modales
 const GateScreen = defineAsyncComponent(() => import('./components/GateScreen.vue'))
@@ -73,7 +74,7 @@ const libraryItems = computed(() => {
   return libraryTab.value === 'favs' ? favorites.value : history.value
 })
 
-// Catalogue Accueil (Lazy loading paginé)
+// Catalogue Accueil — pas de trending, remplacé par search scraping
 const trendingItems = ref([])
 const trendingPage = ref(1)
 const trendingTotalPages = ref(1)
@@ -86,20 +87,10 @@ const searchTotalPages = ref(1)
 const loadingSearch = ref(false)
 let searchDebounce = null
 
-async function loadTrending(reset = true) {
-  if (loadingTrending.value) return
-  loadingTrending.value = true
-  try {
-    const nextPage = reset ? 1 : trendingPage.value + 1
-    const res = await fetchTrending(nextPage, homeCategory.value)
-    trendingItems.value = reset ? res.items : [...trendingItems.value, ...res.items]
-    trendingPage.value = res.page
-    trendingTotalPages.value = res.totalPages
-  } catch {
-    if (reset) trendingItems.value = []
-  } finally {
-    loadingTrending.value = false
-  }
+async function loadTrending() {
+  // Plus de TMDB — catalogue vide, l'utilisateur utilise la recherche
+  trendingItems.value = []
+  loadingTrending.value = false
 }
 
 async function runSearch(reset = true) {
@@ -112,7 +103,7 @@ async function runSearch(reset = true) {
   loadingSearch.value = true
   try {
     const nextPage = reset ? 1 : searchPage.value + 1
-    const res = await searchCatalog(q, searchFilter.value, nextPage)
+    const res = await searchSites(q, searchFilter.value, nextPage)
     searchResults.value = reset ? res.items : [...searchResults.value, ...res.items]
     searchPage.value = res.page
     searchTotalPages.value = res.totalPages
@@ -123,7 +114,6 @@ async function runSearch(reset = true) {
   }
 }
 
-watch(homeCategory, () => loadTrending(true))
 watch([query, searchFilter], () => {
   clearTimeout(searchDebounce)
   if (!query.value.trim()) {
@@ -147,7 +137,6 @@ onMounted(() => {
   if (user.value) {
     store.syncFromCloud().catch(() => {})
   }
-  loadTrending(true)
   window.addEventListener('keydown', onKeydown)
   setTimeout(() => store.dismissSplash(), 2400)
 })
@@ -336,94 +325,40 @@ async function installAnimePlus() {
         </div>
 
         <div v-else class="hero-spotlight">
-          <div
-            class="hero-spotlight-bg"
-            :style="trendingItems[0]?.backdrop || trendingItems[0]?.poster ? { backgroundImage: `url('${trendingItems[0].backdrop || trendingItems[0].poster}')`, backgroundSize: 'cover', backgroundPosition: 'center' } : {}"
-          ></div>
+          <div class="hero-spotlight-bg"></div>
           <div class="hero-spotlight-overlay"></div>
           <div class="hero-content">
-            <span class="hero-badge">À LA UNE</span>
-            <h1 class="hero-title">{{ trendingItems[0]?.title || 'Explore le Catalogue' }}</h1>
-            <p class="hero-subtitle">{{ trendingItems[0]?.synopsis || 'Découvre tes films et séries en haute définition, sans aucune publicité.' }}</p>
+            <span class="hero-badge">BIENVENUE</span>
+            <h1 class="hero-title">Votre Cinéma Sans Pub</h1>
+            <p class="hero-subtitle">Recherche un film ou une série pour commencer à regarder en haute définition.</p>
             <button
               class="hero-action-btn"
               type="button"
-              @click="trendingItems[0] ? store.openDetail(trendingItems[0]) : store.selectTab('Recherche')"
+              @click="store.selectTab('Recherche')"
             >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-              {{ trendingItems[0] ? 'Regarder' : 'Explorer' }}
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+              Rechercher
             </button>
           </div>
         </div>
 
-        <!-- Filtres par catégories -->
-        <div class="rail" id="home-categories-rail" style="padding-bottom:6px;margin-bottom:6px;">
-          <button
-            v-for="cat in homeCategories"
-            :key="cat.id"
-            type="button"
-            class="badge-pill cat-pill"
-            :class="{ on: homeCategory === cat.id }"
-            @click="homeCategory = cat.id"
-          >
-            {{ cat.label }}
-          </button>
-        </div>
+        <!-- Filtres catégories retirés (plus de TMDB) -->
 
-        <!-- Tendances du Moment (contenu vide propre, sans démo bidon) -->
+        <!-- Section Tendances remplacée par CTA Recherche -->
         <div class="section-header">
           <div class="section-title">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
-            <span>Tendances <b>du Moment</b></span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+            <span>Trouve un <b>Film ou Série</b></span>
           </div>
-          <button type="button" class="section-more" @click="store.selectTab('Recherche')">
-            <span>Voir tout</span>
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m9 18 6-6-6-6"/></svg>
+        </div>
+        <div class="empty-card" style="text-align:center;padding:28px 20px;">
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.5" style="margin-bottom:12px;opacity:.7"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+          <div style="font-size:15px;font-weight:700;margin-bottom:6px;">Recherche pour commencer</div>
+          <div style="font-size:13px;opacity:.7;margin-bottom:16px;">Tape le nom d'un film ou d'une série dans la barre de recherche</div>
+          <button class="hero-action-btn" type="button" @click="store.selectTab('Recherche')">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+            Ouvrir la recherche
           </button>
-        </div>
-
-        <div v-if="loadingTrending && !trendingItems.length" class="rail">
-          <div v-for="n in 4" :key="n" class="anime-card">
-            <div class="anime-card-poster img-skeleton"></div>
-            <div class="anime-card-body">
-              <div class="img-skeleton" style="height:14px;border-radius:6px;"></div>
-            </div>
-          </div>
-        </div>
-        <div v-else-if="trendingItems.length" class="rail" id="hr">
-          <div
-            v-for="item in trendingItems"
-            :key="item.id"
-            class="anime-card"
-            @click="store.openDetail(item)"
-          >
-            <div class="anime-card-poster img-skeleton">
-              <img v-if="item.poster" :src="item.poster" :alt="item.title" loading="lazy" decoding="async">
-              <div v-else class="poster-placeholder">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="20" height="20" rx="4"/><path d="m10 8 6 4-6 4V8z"/></svg>
-              </div>
-              <div class="anime-card-badges">
-                <span class="badge-pill badge-film">{{ item.type }}</span>
-              </div>
-            </div>
-            <div class="anime-card-body">
-              <div class="anime-card-title">{{ item.title }}</div>
-            </div>
-          </div>
-          <button
-            v-if="trendingPage < trendingTotalPages"
-            type="button"
-            class="anime-card"
-            @click="loadTrending(false)"
-            style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:130px;color:var(--accent);font-size:12px;font-weight:700;"
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
-            <span>{{ loadingTrending ? 'Chargement...' : 'Charger plus' }}</span>
-          </button>
-        </div>
-        <div v-else class="empty-card">
-          Aucune tendance chargée pour le moment.<br>
-          <span style="font-size:12px;opacity:.75;">Vérifie ta connexion internet.</span>
         </div>
 
         <!-- Ma Liste Favoris -->

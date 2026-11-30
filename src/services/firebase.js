@@ -4,9 +4,9 @@
  */
 
 const FIREBASE_CONFIG = Object.freeze({
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  apiKey:      import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain:  import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId:   import.meta.env.VITE_FIREBASE_PROJECT_ID,
 })
 
 const SESSION_KEY = 'mp_firebase_session_v1'

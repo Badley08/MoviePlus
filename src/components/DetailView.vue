@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref, watch, onMounted } from 'vue'
 import { useMoviePlusStore } from '../stores/movieplus.js'
-import { fetchDetail } from '../services/movies.js'
+import { buildStreams, buildDpstreamStreams } from '../services/movies.js'
 
 const props = defineProps({
   item: { type: Object, required: true },
@@ -15,10 +15,91 @@ const selectedSeasonIdx = ref(0)
 
 async function loadFullDetail() {
   loadingDetail.value = true
+  fullItem.value = { ...props.item }
   try {
-    fullItem.value = await fetchDetail(props.item)
-  } catch {
-    fullItem.value = props.item
+    const item = props.item
+    if (item.seasons && item.seasons.length) {
+      // Déjà enrichi
+      fullItem.value = item
+      return
+    }
+
+    // ── Cas 1 : item dpstream.skin (a dpstreamUrl) ───────────────────────────
+    if (item.dpstreamUrl) {
+      const streams = await buildDpstreamStreams(item.dpstreamUrl)
+      const episodeStreams = streams.length
+        ? streams
+        : [{ label: 'Lien direct', type: 'iframe', url: item.dpstreamUrl }]
+
+      if (item.mediaType === 'tv') {
+        fullItem.value = {
+          ...item,
+          seasons: [
+            {
+              seasonNumber: 1,
+              name: 'Saison 1',
+              episodes: [
+                { episodeNumber: 1, title: 'Épisode 1', streams: episodeStreams },
+              ],
+            },
+          ],
+        }
+      } else {
+        fullItem.value = {
+          ...item,
+          seasons: [
+            {
+              seasonNumber: 1,
+              name: 'Film complet',
+              episodes: [
+                { episodeNumber: 1, title: item.title, streams: episodeStreams },
+              ],
+            },
+          ],
+        }
+      }
+      return
+    }
+
+    // ── Cas 2 : item avec tmdbId (fallback embed classique) ──────────────────
+    const tmdbId = item.tmdbId
+    if (!tmdbId) {
+      fullItem.value = { ...item, seasons: [] }
+      return
+    }
+    const mediaType = item.mediaType || 'movie'
+    if (mediaType === 'tv') {
+      fullItem.value = {
+        ...item,
+        seasons: [
+          {
+            seasonNumber: 1,
+            name: 'Saison 1',
+            episodes: Array.from({ length: 12 }, (_, idx) => ({
+              episodeNumber: idx + 1,
+              title: `Épisode ${idx + 1}`,
+              streams: buildStreams(tmdbId, 'tv', 1, idx + 1),
+            })),
+          },
+        ],
+      }
+    } else {
+      fullItem.value = {
+        ...item,
+        seasons: [
+          {
+            seasonNumber: 1,
+            name: 'Film complet',
+            episodes: [
+              { episodeNumber: 1, title: item.title, streams: buildStreams(tmdbId, 'movie') },
+            ],
+          },
+        ],
+      }
+    }
+  } catch (e) {
+    console.warn('[MoviePlus] loadFullDetail erreur:', e.message)
+    fullItem.value = { ...props.item, seasons: [] }
   } finally {
     loadingDetail.value = false
   }

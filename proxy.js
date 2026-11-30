@@ -5,6 +5,11 @@
 import http from 'node:http'
 
 const ALLOWED_HOSTS = [
+  'www.dpstream.skin',
+  'dpstream.skin',
+  'hqq.to',
+  'vudeo.co',
+  'vido.lol',
   'frenchstream.tech',
   'dpstream.today',
   'dpstream.fyi',
@@ -24,7 +29,7 @@ const ALLOWED_HOSTS = [
   'vidsrc.me',
   'vidsrc.su',
   'vidsrc.io',
-  'vidsrc.cc',
+  'vidsrc.cc',       // scraping recherche
   'vidsrc.xyz',
   'embed.su',
   'www.2embed.cc',
@@ -54,6 +59,7 @@ const ALLOWED_HOSTS = [
   'vmpx.online',
   'sendvid.com',
   'streamtape.com',
+  'image.tmdb.org',  // posters depuis vidsrc results
 ]
 
 const RETRIES = 2
@@ -64,7 +70,7 @@ const UA =
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Access-Control-Allow-Headers': '*',
   'Access-Control-Expose-Headers': '*',
 }
@@ -74,12 +80,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms))
 const hostAllowed = hostname =>
   ALLOWED_HOSTS.some(h => hostname === h || hostname.endsWith('.' + h))
 
-async function fetchWithRetry(href, headers) {
+async function fetchWithRetry(href, options) {
   let lastErr
   for (let i = 0; i <= RETRIES; i++) {
     try {
       const r = await fetch(href, {
-        headers,
+        ...options,
         redirect: 'follow',
         signal: AbortSignal.timeout(TIMEOUT_MS),
       })
@@ -94,6 +100,15 @@ async function fetchWithRetry(href, headers) {
     }
   }
   throw lastErr
+}
+
+function readReqBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = []
+    req.on('data', c => chunks.push(c))
+    req.on('end', () => resolve(Buffer.concat(chunks)))
+    req.on('error', reject)
+  })
 }
 
 function rewriteM3u8(text, baseUrl, proxyBase, referer) {
@@ -149,9 +164,14 @@ async function handler(req, res) {
     'Accept-Language': 'fr-FR,fr;q=0.9',
   }
   if (req.headers.range) headers.Range = req.headers.range
+  if (req.headers['content-type']) headers['Content-Type'] = req.headers['content-type']
 
   try {
-    const upstream = await fetchWithRetry(parsed.href, headers)
+    const fetchOpts = { method: req.method, headers }
+    if (req.method === 'POST') {
+      fetchOpts.body = await readReqBody(req)
+    }
+    const upstream = await fetchWithRetry(parsed.href, fetchOpts)
     let body = Buffer.from(await upstream.arrayBuffer())
     let contentType = upstream.headers.get('content-type') || 'text/html; charset=utf-8'
 
